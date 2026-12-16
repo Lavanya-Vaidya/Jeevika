@@ -1,0 +1,122 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 155 22% 97%;
+    --foreground: 170 25% 13%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 200 25% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 200 25% 12%;
+
+    --primary: 165 58% 29%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 35 80% 55%;
+    --secondary-foreground: 0 0% 100%;
+
+    --muted: 155 15% 92%;
+    --muted-foreground: 200 10% 45%;
+
+    --accent: 158 35% 89%;
+    --accent-foreground: 165 58% 22%;
+
+    --destructive: 0 72% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 160 14% 87%;
+    --input: 160 14% 87%;
+    --ring: 165 58% 29%;
+
+    --radius: 0.75rem;
+
+    /* Custom tokens */
+    --triage-red: 0 80% 50%;
+    --triage-yellow: 40 95% 50%;
+    --triage-green: 145 60% 40%;
+    --triage-red-bg: 0 80% 95%;
+    --triage-yellow-bg: 40 95% 93%;
+    --triage-green-bg: 145 60% 93%;
+
+    --gradient-primary: linear-gradient(135deg, hsl(165 58% 29%), hsl(155 48% 42%));
+    --gradient-warm: linear-gradient(135deg, hsl(35 80% 55%), hsl(25 85% 50%));
+    --gradient-danger: linear-gradient(135deg, hsl(0 72% 50%), hsl(15 80% 55%));
+    --gradient-hero: linear-gradient(160deg, hsl(165 48% 25%), hsl(175 35% 17%));
+
+    --shadow-card: 0 1px 3px hsl(200 25% 12% / 0.06), 0 4px 12px hsl(200 25% 12% / 0.04);
+    --shadow-elevated: 0 4px 16px hsl(200 25% 12% / 0.08), 0 8px 32px hsl(200 25% 12% / 0.04);
+
+    --sidebar-background: 169 34% 12%;
+    --sidebar-foreground: 150 22% 92%;
+    --sidebar-primary: 158 55% 36%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 169 25% 19%;
+    --sidebar-accent-foreground: 150 22% 92%;
+    --sidebar-border: 169 20% 22%;
+    --sidebar-ring: 158 55% 36%;
+
+    --font-display: 'Space Grotesk', sans-serif;
+    --font-body: 'Inter', sans-serif;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-body);
+  }
+  h1, h2, h3, h4, h5 {
+    font-family: var(--font-display);
+  }
+}
+
+@layer utilities {
+  .gradient-primary {
+    background: var(--gradient-primary);
+  }
+  .gradient-warm {
+    background: var(--gradient-warm);
+  }
+  .gradient-danger {
+    background: var(--gradient-danger);
+  }
+  .gradient-hero {
+    background: var(--gradient-hero);
+  }
+  .shadow-card {
+    box-shadow: var(--shadow-card);
+  }
+  .shadow-elevated {
+    box-shadow: var(--shadow-elevated);
+  }
+  .triage-red {
+    background-color: hsl(var(--triage-red));
+    color: white;
+  }
+  .triage-yellow {
+    background-color: hsl(var(--triage-yellow));
+    color: hsl(var(--foreground));
+  }
+  .triage-green {
+    background-color: hsl(var(--triage-green));
+    color: white;
+  }
+  .triage-red-bg {
+    background-color: hsl(var(--triage-red-bg));
+  }
+  .triage-yellow-bg {
+    background-color: hsl(var(--triage-yellow-bg));
+  }
+  .triage-green-bg {
+    background-color: hsl(var(--triage-green-bg));
+  }
+}

@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: asha-ai-frontend
+    env: static
+    rootDir: .
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      # Vite embeds this value at build time.
+      - key: VITE_API_URL
+        value: https://asha-ai-backend.onrender.com
+
+  - type: web
+    name: asha-ai-backend
+    env: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
