@@ -5,47 +5,23 @@ const { generateDoctorSummary, toCopyableText } = require("../services/summarySe
 const { createEncounter, saveTriageToDb } = require("../db/patientStore");
 const { getDb } = require("../db/schema");
 const { optionalAuth, requireRole } = require("../middleware/auth");
+const { validateTriageInput, normalizeTriageInput } = require("../services/validateTriageInput");
 
 router.use(optionalAuth);
 
 // POST /triage - Hybrid triage (rules + ML)
 router.post("/", async (req, res) => {
   const body = req.body;
-  const vitals = {
-    age: +body.age || 30,
-    gender: body.gender || "female",
-    pregnant: !!body.pregnant,
-    systolicBP: body.systolicBP != null ? +body.systolicBP : 120,
-    diastolicBP: body.diastolicBP != null ? +body.diastolicBP : 80,
-    bloodSugar: body.bloodSugar != null ? +body.bloodSugar : 100,
-    temperature: body.temperature != null ? +body.temperature : 37,
-    spo2: body.spo2 != null ? +body.spo2 : 97,
-    heartRate: body.heartRate != null ? +body.heartRate : 80,
-    symptomDuration: body.symptomDuration != null ? +body.symptomDuration : 1,
-    symptoms: body.symptoms || [],
-    fever: body.fever ?? body.symptoms?.includes?.("fever"),
-    cough: body.cough ?? body.symptoms?.includes?.("cough"),
-    breathlessness: body.breathlessness ?? body.symptoms?.includes?.("breathlessness"),
-    hemoglobin: body.hemoglobin != null ? +body.hemoglobin : null,
-    trimester: body.trimester,
-    swelling: body.swelling,
-    severeHeadache: body.severeHeadache,
-  };
+  const validation = validateTriageInput(body);
+  if (validation.errors.length) return res.status(400).json({ error: "Invalid triage input", details: validation.errors });
+  const vitals = normalizeTriageInput(body);
 
   let result;
   try {
     result = await runHybridTriage(vitals);
   } catch (err) {
-    console.error("Hybrid triage failed, using safe fallback:", err);
-    result = {
-      triggeredByRule: false,
-      riskCategory: "Green",
-      riskLabel: "Stable",
-      riskProbability: 0.1,
-      topContributingFactors: ["No critical signs detected"],
-      recommendedAction: "Home care. Provide ORS if needed. Follow up if symptoms worsen.",
-      maternal: vitals.pregnant ? { alerts: [], guidance: ["Continue routine antenatal care. Monitor vitals."] } : null,
-    };
+    console.error("Hybrid triage processing failed", { name: err.name || "Error" });
+    return res.status(503).json({ error: "Triage service unavailable", warning: "Unable to assess this case. Retry or follow local clinical protocol." });
   }
 
   const patientId = body.patientId || null;
@@ -61,7 +37,7 @@ router.post("/", async (req, res) => {
         saveTriageToDb(patientId, encounterId, vitals, result);
       }
     } catch (storageError) {
-      console.error("Unable to persist triage encounter:", storageError);
+      console.error("Unable to persist triage encounter", { code: storageError.code || "storage_error" });
     }
   }
 
@@ -71,6 +47,8 @@ router.post("/", async (req, res) => {
     riskLevel: result.riskLabel,
     riskCategory: result.riskCategory,
     riskProbability: result.riskProbability,
+    predictionSource: result.predictionSource,
+    warning: result.warning,
     reason: result.topContributingFactors,
     recommendedAction: result.recommendedAction,
     maternal: result.maternal,

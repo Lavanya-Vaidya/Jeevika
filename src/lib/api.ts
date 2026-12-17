@@ -2,17 +2,27 @@ import type { PatientVitals } from './types';
 import { API_BASE_URL } from './config';
 
 export interface BackendTriageResult {
-  level: string;
-  action: string;
+  riskCategory: 'Green' | 'Yellow' | 'Red' | 'Critical' | 'Emergency' | 'HighRiskPregnancy';
+  riskLevel: string;
+  riskProbability: number | null;
+  predictionSource: 'ml_model' | 'rule_fallback' | 'safety_rule';
+  warning: string;
+  reason: string[];
+  recommendedAction: string;
+  maternal: unknown;
 }
 
 
 export async function runBackendTriage(vitals: PatientVitals): Promise<BackendTriageResult> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 7000);
+  try {
   const response = await fetch(`${API_BASE_URL}/triage`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
+    signal: controller.signal,
     body: JSON.stringify({
       age: vitals.age,
       gender: vitals.gender,
@@ -40,6 +50,9 @@ export async function runBackendTriage(vitals: PatientVitals): Promise<BackendTr
   }
 
   const data = await response.json();
-  return { level: data.riskLevel ?? data.riskCategory ?? data.level, action: data.recommendedAction ?? data.action };
+  return data as BackendTriageResult;
+  } finally {
+    window.clearTimeout(timeout);
+  }
 }
 

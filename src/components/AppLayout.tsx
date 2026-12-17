@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Activity, Users, FileText, AlertTriangle, Truck,
   ListOrdered, BarChart3, Clock, Menu, Heart, X, ShieldCheck,
-  ChevronRight, Sparkles
+  ChevronRight, Sparkles,BrainCircuit
 } from 'lucide-react';
 
 const navItems = [
@@ -16,6 +16,7 @@ const navItems = [
   { path: '/resources', label: 'Resource planning', icon: Truck, section: 'Care intelligence' },
   { path: '/deterioration', label: 'Deterioration risk', icon: Clock, section: 'Care intelligence' },
   { path: '/explainable', label: 'AI explanations', icon: Sparkles, section: 'Insights' },
+  { path: '/severity-prediction', label: 'AI Research Lab', icon: BrainCircuit, section: 'Insights' },
   { path: '/admin', label: 'Administration', icon: ShieldCheck, section: 'Insights' },
 ];
 

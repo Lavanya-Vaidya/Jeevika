@@ -34,6 +34,25 @@ npm start
 
 The API runs on port `5050` by default. Check `http://localhost:5050/health`.
 
+Install the Python inference dependencies before starting the backend:
+
+```bash
+cd server
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+npm start
+```
+
+The inference pipeline looks for `risk_model.pkl`, `risk_scaler.pkl`, and `risk_meta.json` under `server/models/` by default. Set `MODEL_DIR` to another directory when deploying an existing model bundle. The metadata feature order and model/scaler input width are checked before inference. Use the same compatible scikit-learn version that was used to serialize the model. This repository currently contains no model bundle, so triage clearly identifies the rule-based fallback until a compatible trained bundle is supplied. The Python script does not train a model or silently substitute a Python heuristic.
+
+Run the synthetic backend pipeline tests with:
+
+```bash
+cd server
+npm test
+```
+
 Set `VITE_API_URL` in the root `.env` file if the backend is hosted somewhere other than `http://localhost:5050`. This variable is read at build time.
 
 ## Build and checks
@@ -57,7 +76,7 @@ The included `render.yaml` describes a static frontend and a Node backend. Updat
 ## Important prototype limitations
 
 - The main dashboard uses illustrative in-app sample data; it is not a live patient registry.
-- The current triage screen uses a local, rule-based scoring function so its basic workflow remains available offline. It is not a validated diagnostic model and must not replace assessment by a qualified health professional.
+- The triage screen calls the Express endpoint. Critical safety rules take priority; otherwise the Python ML pipeline runs when a compatible model bundle is present, with a clearly labeled rule-based fallback when it is not. Neither output is a diagnosis. Probabilities are omitted unless a model has meaningful calibrated confidence.
 - The backend's demo credentials and Base64 bearer tokens are for local demonstration only. They are not secure authentication and must be replaced before any real deployment or use with personal health information.
 - The sync endpoint and several persistence workflows are prototype-level and should be reviewed before production use.
 - Do not enter real patient-identifiable or sensitive health information into this prototype.

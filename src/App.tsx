@@ -14,6 +14,7 @@ import ExplainablePage from "./pages/ExplainablePage";
 import DeteriorationPage from "./pages/DeteriorationPage";
 import AdminDashboard from "./pages/AdminDashboard";
 import NotFound from "./pages/NotFound";
+import SeverityPredictionPage from "./pages/SeverityPredictionPage";
 
 const queryClient = new QueryClient();
 
@@ -31,6 +32,7 @@ const App = () => (
             <Route path="/outbreaks" element={<OutbreakPage />} />
             <Route path="/resources" element={<ResourcePage />} />
             <Route path="/priority" element={<PriorityPage />} />
+            <Route path="/severity-prediction" element={<SeverityPredictionPage />} />
             <Route path="/explainable" element={<ExplainablePage />} />
             <Route path="/deterioration" element={<DeteriorationPage />} />
             <Route path="/admin" element={<AdminDashboard />} />

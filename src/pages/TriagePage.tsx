@@ -7,8 +7,9 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import TriageBadge from '@/components/TriageBadge';
-import { predictPatientRisk, predictDeterioration } from '@/lib/ai-engine';
-import type { PatientVitals, TriageResult, DeteriorationResult } from '@/lib/types';
+import { predictDeterioration } from '@/lib/ai-engine';
+import { runBackendTriage } from '@/lib/api';
+import type { PatientVitals, DeteriorationResult } from '@/lib/types';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
 const symptomOptions = [
@@ -29,7 +30,13 @@ export default function TriagePage() {
     bloodSugar: 100, temperature: 37, spo2: 97, heartRate: 80,
     symptoms: [], symptomDuration: 1,
   });
-  const [result, setResult] = useState<TriageResult | null>(null);
+  const [result, setResult] = useState<{
+    riskProbability: number | null; urgencyCategory: 'red' | 'yellow' | 'green'; urgencyLabel: string;
+    explanation: string[]; featureImportance: { feature: string; importance: number }[];
+    predictionSource: string; warning: string; recommendedAction: string;
+  } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [requestError, setRequestError] = useState('');
   const [deterioration, setDeterioration] = useState<DeteriorationResult | null>(null);
 
   const handleSymptomToggle = (symptom: string) => {
@@ -39,17 +46,33 @@ export default function TriagePage() {
     }));
   };
 
-  const handlePredict = () => {
-    const r = predictPatientRisk(vitals);
-    setResult(r);
-    setDeterioration(predictDeterioration(vitals));
+  const handlePredict = async () => {
+    setLoading(true);
+    setRequestError('');
+    try {
+      const response = await runBackendTriage(vitals);
+      const category = response.riskCategory.toLowerCase().includes('red') || ['critical', 'emergency', 'highriskpregnancy'].includes(response.riskCategory.toLowerCase())
+        ? 'red' : response.riskCategory.toLowerCase() === 'yellow' ? 'yellow' : 'green';
+      setResult({
+        riskProbability: response.riskProbability,
+        urgencyCategory: category,
+        urgencyLabel: response.riskLevel || response.riskCategory,
+        explanation: response.reason || [], featureImportance: [],
+        predictionSource: response.predictionSource, warning: response.warning,
+        recommendedAction: response.recommendedAction,
+      });
+      setDeterioration(predictDeterioration(vitals));
+    } catch (error) {
+      setResult(null);
+      setRequestError(error instanceof Error ? error.message : 'Unable to run triage. Check the server connection.');
+    } finally { setLoading(false); }
   };
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-display font-bold text-foreground">Patient Risk Prediction</h1>
-        <p className="text-muted-foreground mt-1">Offline risk scoring with transparent clinical rule signals</p>
+        <p className="text-muted-foreground mt-1">Server-assisted triage screening. This is not a medical diagnosis.</p>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-6">
@@ -134,8 +157,9 @@ export default function TriagePage() {
             </div>
           </div>
 
-          <Button onClick={handlePredict} size="lg" className="w-full text-base py-6 mt-2">
-            <Activity className="w-5 h-5 mr-2" /> Run Triage Prediction
+          {requestError && <p role="alert" className="text-sm text-destructive">{requestError}</p>}
+          <Button onClick={handlePredict} disabled={loading} size="lg" className="w-full text-base py-6 mt-2">
+            <Activity className="w-5 h-5 mr-2" /> {loading ? 'Assessing…' : 'Run Triage Assessment'}
           </Button>
         </div>
 
@@ -150,23 +174,23 @@ export default function TriagePage() {
                   <TriageBadge level={result.urgencyCategory} label={result.urgencyLabel} />
                 </div>
                 <div className="text-center mb-4">
-                  <p className="text-5xl font-display font-bold text-foreground">{(result.riskProbability * 100).toFixed(0)}%</p>
-                  <p className="text-sm text-muted-foreground">Risk Probability</p>
+                  {result.riskProbability != null ? <p className="text-5xl font-display font-bold text-foreground">{(result.riskProbability * 100).toFixed(0)}%</p> : <p className="text-2xl font-display font-bold text-foreground">Category assessment</p>}
+                  <p className="text-sm text-muted-foreground">{result.riskProbability != null ? 'Calibrated model probability' : 'No calibrated probability available'}</p>
                 </div>
-                <div className="w-full bg-muted rounded-full h-3 overflow-hidden">
+                {result.riskProbability != null && <div className="w-full bg-muted rounded-full h-3 overflow-hidden">
                   <motion.div
                     initial={{ width: 0 }}
-                    animate={{ width: `${result.riskProbability * 100}%` }}
+                    animate={{ width: `${(result.riskProbability ?? (result.urgencyCategory === 'red' ? 100 : result.urgencyCategory === 'yellow' ? 60 : 25))}%` }}
                     transition={{ duration: 0.8 }}
                     className={`h-full rounded-full ${result.urgencyCategory === 'red' ? 'gradient-danger' : result.urgencyCategory === 'yellow' ? 'gradient-warm' : 'gradient-primary'}`}
                   />
-                </div>
+                </div>}
               </div>
 
               {/* Backend Triage (Hybrid Engine - local) */}
               <div className="bg-card rounded-xl p-6 shadow-card border border-border">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-display font-semibold text-foreground">Hybrid Triage (Rules + ML)</h3>
+                  <h3 className="font-display font-semibold text-foreground">Triage Assessment</h3>
                 </div>
                 <div className="space-y-1">
                   <p className="text-sm text-muted-foreground">
@@ -175,12 +199,10 @@ export default function TriagePage() {
                   </p>
                   <p className="text-sm text-muted-foreground">
                     <span className="font-medium text-foreground">Recommended Action:</span>{' '}
-                    {result.urgencyCategory === 'red'
-                      ? 'Refer to PHC within 6 hours.'
-                      : result.urgencyCategory === 'yellow'
-                      ? 'Monitor vitals daily. Follow up in 2–3 days.'
-                      : 'Home care. Provide ORS if needed. Follow up if symptoms worsen.'}
+                    {result.recommendedAction}
                   </p>
+                  <p className="text-xs text-muted-foreground mt-2">Source: {result.predictionSource === 'ml_model' ? 'ML model' : result.predictionSource === 'safety_rule' ? 'Safety rule' : 'Rule-based fallback'}</p>
+                  <p className="text-xs text-amber-700 mt-2">{result.warning}</p>
                 </div>
               </div>
 
@@ -199,15 +221,15 @@ export default function TriagePage() {
                 ) : <p className="text-sm text-muted-foreground">No significant risk factors detected.</p>}
                 <h3 className="font-display font-semibold text-foreground mt-4 mb-2">Recommended Action</h3>
                 <p className="text-sm text-foreground">
-                  {result.urgencyCategory === 'red' ? 'Refer to PHC within 6 hours.' : result.urgencyCategory === 'yellow' ? 'Monitor vitals daily. Follow up in 2–3 days.' : 'Home care. Provide ORS if needed. Follow up if symptoms worsen.'}
+                  {result.recommendedAction}
                 </p>
                 <button
                   onClick={() => {
                     const lines = [
                       '=== PATIENT CASE SUMMARY ===',
-                      `Risk: ${result.urgencyLabel} (${(result.riskProbability * 100).toFixed(0)}%)`,
+                      `Risk category: ${result.urgencyLabel}`,
                       'Reason:', ...(result.explanation.slice(0, 3).map((e) => `- ${e}`)),
-                      'Recommended Action:', result.urgencyCategory === 'red' ? 'Refer to PHC within 6 hours.' : result.urgencyCategory === 'yellow' ? 'Monitor vitals daily. Follow up in 2–3 days.' : 'Home care.',
+                      'Recommended Action:', result.recommendedAction,
                     ];
                     navigator.clipboard?.writeText(lines.join('\n'));
                     alert('Summary copied to clipboard.');
@@ -219,7 +241,7 @@ export default function TriagePage() {
               </div>
 
               {/* Feature Importance */}
-              <div className="bg-card rounded-xl p-6 shadow-card border border-border">
+              {result.featureImportance.length > 0 && <div className="bg-card rounded-xl p-6 shadow-card border border-border">
                 <h3 className="font-display font-semibold text-foreground mb-3">Feature Importance (SHAP)</h3>
                 <div className="h-52">
                   <ResponsiveContainer width="100%" height="100%">
@@ -231,7 +253,7 @@ export default function TriagePage() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              </div>
+              </div>}
 
               {/* 48h Deterioration */}
               {deterioration && (

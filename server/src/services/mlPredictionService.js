@@ -1,132 +1,62 @@
-/**
- * ML Risk Prediction Service
- * Uses RandomForest model via Python script. Falls back to heuristic if Python/model unavailable.
- */
-
 const { spawn } = require("child_process");
 const path = require("path");
 const fs = require("fs");
 
-const PYTHON_SCRIPT = path.join(__dirname, "../../scripts/predict_risk.py");
+const PYTHON_SCRIPT = path.resolve(__dirname, "../../scripts/predict_risk.py");
+const TIMEOUT_MS = Number(process.env.ML_PREDICTION_TIMEOUT_MS) || 5000;
 
-/**
- * Call Python prediction script. Returns null on failure (use fallback).
- */
 function runPythonPrediction(data) {
   return new Promise((resolve) => {
-    if (!fs.existsSync(PYTHON_SCRIPT)) {
-      resolve(null);
-      return;
-    }
-    const python = process.platform === "win32" ? "python" : "python3";
-
+    if (!fs.existsSync(PYTHON_SCRIPT)) return resolve(null);
+    const python = process.env.PYTHON_BIN || (process.platform === "win32" ? "python" : "python3");
     let proc;
     try {
-      proc = spawn(python, [PYTHON_SCRIPT], {
-        stdio: ["pipe", "pipe", "pipe"],
-      });
-    } catch (e) {
-      // Synchronous spawn errors (like EPERM) – fall back to heuristic
-      console.error("Failed to spawn python for risk prediction:", e);
-      resolve(null);
-      return;
+      proc = spawn(python, [PYTHON_SCRIPT], { stdio: ["pipe", "pipe", "pipe"] });
+    } catch (error) {
+      console.error("ML service could not start", { code: error.code || "spawn_error" });
+      return resolve(null);
     }
     let out = "";
     let err = "";
-    proc.stdout.on("data", (d) => (out += d.toString()));
-    proc.stderr.on("data", (d) => (err += d.toString()));
+    let done = false;
+    const finish = (value) => { if (!done) { done = true; clearTimeout(timer); resolve(value); } };
+    const timer = setTimeout(() => { proc.kill("SIGKILL"); console.error("ML prediction timed out"); finish(null); }, TIMEOUT_MS);
+    proc.stdout.on("data", (chunk) => { out += chunk.toString(); if (out.length > 65536) proc.kill("SIGKILL"); });
+    proc.stderr.on("data", (chunk) => { err += chunk.toString(); });
+    proc.on("error", (error) => { console.error("ML service process error", { code: error.code || "process_error" }); finish(null); });
     proc.on("close", (code) => {
       if (code !== 0) {
-        resolve(null);
-        return;
+        console.warn("ML service unavailable", { code: code ?? "unknown", detail: err.slice(0, 300) });
+        return finish(null);
       }
-      try {
-        resolve(JSON.parse(out));
-      } catch {
-        resolve(null);
-      }
+      try { const result = JSON.parse(out); finish(result && !result.error ? result : null); }
+      catch { console.warn("ML service returned invalid output"); finish(null); }
     });
-    proc.on("error", () => resolve(null));
-    proc.stdin.write(JSON.stringify(data));
-    proc.stdin.end();
+    proc.stdin.on("error", () => {});
+    proc.stdin.end(JSON.stringify(data));
   });
 }
 
-/**
- * Fallback heuristic when ML model is unavailable.
- */
 function fallbackHeuristic(data) {
-  let prob = 0.15;
-  const topReasons = [];
-
-  const spo2 = data.spo2 ?? 97;
-  if (spo2 < 92) {
-    prob += 0.25;
-    topReasons.push({ feature: "Low SpO2", importance: 0.3 });
-  } else if (spo2 < 95) {
-    prob += 0.1;
-    topReasons.push({ feature: "Borderline SpO2", importance: 0.15 });
-  }
-
-  const sysBP = data.systolicBP ?? 120;
-  if (sysBP > 160) {
-    prob += 0.2;
-    topReasons.push({ feature: "High blood pressure", importance: 0.25 });
-  } else if (sysBP > 140) {
-    prob += 0.1;
-    topReasons.push({ feature: "Elevated blood pressure", importance: 0.12 });
-  }
-
-  const bs = data.bloodSugar ?? 100;
-  if (bs > 250) {
-    prob += 0.2;
-    topReasons.push({ feature: "High blood sugar", importance: 0.22 });
-  }
-
-  if (data.pregnant && sysBP > 130) {
-    prob += 0.25;
-    topReasons.push({ feature: "Pregnancy + high BP", importance: 0.28 });
-  }
-
-  const temp = data.temperature ?? 37;
-  if (temp > 38.5) {
-    prob += 0.1;
-    topReasons.push({ feature: "Fever", importance: 0.1 });
-  }
-
-  const age = data.age ?? 30;
-  if (age > 60 || age < 5) {
-    prob += 0.08;
-    topReasons.push({ feature: "Age risk", importance: 0.08 });
-  }
-
-  if (data.fever && data.cough && data.breathlessness) {
-    prob += 0.15;
-    topReasons.push({ feature: "Respiratory symptoms", importance: 0.15 });
-  }
-
-  const riskProbability = Math.min(prob, 0.95);
-  const riskCategory =
-    riskProbability > 0.6 ? "Red" : riskProbability > 0.3 ? "Yellow" : "Green";
-  const topFeatures = topReasons
-    .sort((a, b) => b.importance - a.importance)
-    .slice(0, 3);
-
-  return { riskProbability, riskCategory, topFeatures };
+  let score = 0.15;
+  const reasons = [];
+  if (data.spo2 < 92) { score += 0.25; reasons.push("Low SpO2"); }
+  else if (data.spo2 < 95) { score += 0.1; reasons.push("Borderline SpO2"); }
+  if (data.systolicBP > 160) { score += 0.2; reasons.push("High blood pressure"); }
+  else if (data.systolicBP > 140) { score += 0.1; reasons.push("Elevated blood pressure"); }
+  if (data.bloodSugar > 250) { score += 0.2; reasons.push("High blood sugar"); }
+  if (data.pregnant && data.systolicBP > 130) { score += 0.25; reasons.push("Pregnancy with high blood pressure"); }
+  if (data.temperature > 38.5) { score += 0.1; reasons.push("Fever"); }
+  if (data.age > 60 || data.age < 5) { score += 0.08; reasons.push("Age risk"); }
+  if (data.fever && data.cough && data.breathlessness) { score += 0.15; reasons.push("Respiratory symptoms"); }
+  const riskProbability = Math.min(score, 0.95);
+  return { riskCategory: riskProbability > 0.6 ? "Red" : riskProbability > 0.3 ? "Yellow" : "Green", topFeatures: reasons.slice(0, 3).map((feature) => ({ feature })), source: "rule_fallback" };
 }
 
-/**
- * Predict risk using ML (or fallback). Input must include all required features.
- */
 async function predictRisk(data) {
-  // NOTE: On some Windows environments spawning python can fail with EPERM.
-  // To keep the app stable, we currently rely on the heuristic-only path.
-  // If you want to use the Python model, remove the early return and ensure
-  // that spawning python works on your system.
-  // const ruleResult = await runPythonPrediction({ ... });
-  // if (ruleResult && !ruleResult.error) return ruleResult;
-
+  const ml = await runPythonPrediction(data);
+  if (ml && ["Green", "Yellow", "Red"].includes(ml.riskCategory)) return { ...ml, source: "ml_model" };
   return fallbackHeuristic(data);
 }
 
-module.exports = { predictRisk, fallbackHeuristic };
+module.exports = { predictRisk, runPythonPrediction, fallbackHeuristic };

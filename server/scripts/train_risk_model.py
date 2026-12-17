@@ -114,7 +114,7 @@ def generate_training_data(n_samples=2000):
 
 def main():
     script_dir = Path(__file__).resolve().parent
-    models_dir = script_dir.parent / "models"
+    models_dir = Path(os.environ.get("MODEL_DIR", script_dir.parent / "models")).resolve()
     models_dir.mkdir(exist_ok=True)
     model_path = models_dir / "risk_model.pkl"
     scaler_path = models_dir / "risk_scaler.pkl"

@@ -30,7 +30,8 @@ async function runHybridTriage(data) {
       ruleId: ruleResult.ruleId,
       riskCategory: ruleResult.category,
       riskLabel: ruleResult.label,
-      riskProbability: 1,
+      predictionSource: "safety_rule",
+      warning: "Safety rule triggered. This is a triage prompt, not a medical diagnosis.",
       reason: [ruleResult.reason],
       topContributingFactors: [ruleResult.reason],
       recommendedAction: ruleResult.action,
@@ -54,9 +55,9 @@ async function runHybridTriage(data) {
     symptomDuration: data.symptomDuration,
   });
 
-  const topFactors = (mlResult.topFeatures || []).map(
-    (f) => (typeof f === "object" ? f.feature : f) + (f.importance != null ? ` (${(f.importance * 100).toFixed(0)}%)` : "")
-  );
+  const topFactors = mlResult.source === "ml_model"
+    ? [`Model classified the submitted measurements as ${mlResult.riskCategory}.`]
+    : (mlResult.topFeatures || []).map((f) => typeof f === "object" ? f.feature : f);
 
   const maternal = data.pregnant ? evaluateMaternal(data) : null;
 
@@ -64,7 +65,11 @@ async function runHybridTriage(data) {
     triggeredByRule: false,
     riskCategory: mlResult.riskCategory ?? "Green",
     riskLabel: mlResult.riskCategory ?? "Green",
-    riskProbability: mlResult.riskProbability ?? 0.2,
+    riskProbability: mlResult.riskProbability ?? null,
+    predictionSource: mlResult.source,
+    warning: mlResult.warning || (mlResult.source === "rule_fallback"
+      ? "Python ML model unavailable; this rule-based fallback is not a diagnosis or calibrated probability."
+      : "Model output is a screening aid, not a medical diagnosis."),
     reason: topFactors,
     topContributingFactors: topFactors.slice(0, 3),
     recommendedAction: getRecommendedAction(mlResult.riskCategory),
