@@ -4,6 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import joblib
 import pandas as pd
+import os
+from pathlib import Path
 
 # =====================================
 # 1. INITIALIZE APPLICATION
@@ -14,11 +16,11 @@ app = FastAPI(
     description="Academic severity classification model API",
     version="1.0.0"
 )
-from fastapi.middleware.cors import CORSMiddleware
-
+frontend_origins = [origin.strip() for origin in os.getenv("FRONTEND_ORIGINS", "").split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_origins=frontend_origins,
+    allow_origin_regex=r"https?://(?:(?:localhost|127\.0\.0\.1)(?::\d+)?|jeevika-frontend\.onrender\.com)",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -27,12 +29,11 @@ app.add_middleware(
 # 2. LOAD MODEL
 # =====================================
 
-model = joblib.load(
-    "models/jeevika_severity_rf.joblib"
-)
+MODEL_DIR = Path(os.getenv("MODEL_DIR", Path(__file__).resolve().parent / "models")).resolve()
+model = joblib.load(MODEL_DIR / "jeevika_severity_rf.joblib")
 
 metadata = joblib.load(
-    "models/jeevika_model_metadata.joblib"
+    MODEL_DIR / "jeevika_model_metadata.joblib"
 )
 
 FEATURES = metadata["features"]

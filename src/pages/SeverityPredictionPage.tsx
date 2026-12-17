@@ -9,8 +9,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
-
-const API_URL = "http://localhost:8000";
+import { ML_API_BASE_URL } from "@/lib/config";
 
 const categoricalOptions = {
   gender: ["Female", "Male"],
@@ -148,7 +147,7 @@ export default function SeverityPredictionPage() {
     setResult(null);
 
     try {
-      const response = await fetch(`${API_URL}/predict`, {
+      const response = await fetch(`${ML_API_BASE_URL}/predict`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),

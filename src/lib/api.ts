@@ -15,7 +15,8 @@ export interface BackendTriageResult {
 
 export async function runBackendTriage(vitals: PatientVitals): Promise<BackendTriageResult> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 7000);
+  // Allow hosted APIs enough time to wake from an idle state.
+  const timeout = window.setTimeout(() => controller.abort(), 30000);
   try {
   const response = await fetch(`${API_BASE_URL}/triage`, {
     method: 'POST',

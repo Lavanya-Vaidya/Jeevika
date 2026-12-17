@@ -12,10 +12,12 @@ services:
     envVars:
       # Vite embeds this value at build time.
       - key: VITE_API_URL
-        value: https://asha-ai-backend.onrender.com
+        value: https://jeevika-backend-s1p3.onrender.com
+      - key: VITE_ML_API_URL
+        value: https://jeevika-ml-api-1.onrender.com
 
   - type: web
-    name: asha-ai-backend
+    name: jeevika-backend-s1p3
     env: node
     rootDir: server
     buildCommand: npm install && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -28,3 +30,14 @@ services:
         value: 10000
       - key: PYTHON_BIN
         value: .venv/bin/python
+
+  - type: web
+    name: jeevika-ml-api-1
+    env: python
+    rootDir: jeevika-ml
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: FRONTEND_ORIGINS
+        value: https://jeevika-frontend.onrender.com
